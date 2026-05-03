@@ -14,7 +14,7 @@ interface Product {
   isActive: boolean; isFeatured: boolean; isBestSeller: boolean
 }
 
-const categories = ['all', 'Acessórios', 'Gear', 'Áudio', 'Tecnologia']
+const categories = ['all', 'Moda', 'Casa', 'Beleza', 'Lifestyle', 'Tecnologia', 'Gear', 'Áudio', 'Acessórios']
 
 export default function AdminProductsPage() {
   const [products, setProducts] = useState<Product[]>([])

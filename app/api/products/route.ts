@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
-import { prisma } from '@/lib/db'
+import { supabase } from '@/lib/supabase'
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url)
@@ -13,17 +13,22 @@ export async function GET(req: NextRequest) {
   const limit = parseInt(searchParams.get('limit') || '12')
   const skip = (page - 1) * limit
 
-  const where: Record<string, unknown> = {}
-  if (category) where.category = category
-  if (featured === 'true') where.isFeatured = true
-  if (bestSeller === 'true') where.isBestSeller = true
-  if (active !== 'all') where.isActive = active === 'false' ? false : true
+  let query = supabase
+    .from('Product')
+    .select('*', { count: 'exact' })
+    .order('createdAt', { ascending: false })
+    .range(skip, skip + limit - 1)
 
-  const [products, total] = await Promise.all([
-    prisma.product.findMany({ where, skip, take: limit, orderBy: { createdAt: 'desc' } }),
-    prisma.product.count({ where }),
-  ])
+  if (category) query = query.eq('category', category)
+  if (featured === 'true') query = query.eq('isFeatured', true)
+  if (bestSeller === 'true') query = query.eq('isBestSeller', true)
+  if (active !== 'all') query = query.eq('isActive', active === 'false' ? false : true)
 
+  const { data: products, count, error } = await query
+
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+
+  const total = count || 0
   return NextResponse.json({ products, total, page, totalPages: Math.ceil(total / limit) })
 }
 
@@ -32,6 +37,13 @@ export async function POST(req: NextRequest) {
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const data = await req.json()
-  const product = await prisma.product.create({ data })
+  const now = new Date().toISOString()
+  const { data: product, error } = await supabase
+    .from('Product')
+    .insert({ ...data, createdAt: now, updatedAt: now })
+    .select()
+    .single()
+
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json(product, { status: 201 })
 }

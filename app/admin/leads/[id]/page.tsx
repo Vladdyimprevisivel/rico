@@ -2,14 +2,12 @@
 import { useState, useEffect } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
-import { Mail, ArrowLeft } from 'lucide-react'
-import Badge from '@/components/ui/Badge'
-import Button from '@/components/ui/Button'
+import { Mail, ArrowLeft, Phone, MessageCircle, User, Calendar, Package, ExternalLink, Save } from 'lucide-react'
 import { useToast } from '@/components/ui/Toast'
 
 interface Lead {
   id: number; name: string; email: string; phone?: string
-  type: string; status: string; message: string; subject?: string
+  type: string; status: string; message: string
   notes?: string; createdAt: string
   product?: { id: number; name: string; slug: string; mainImage: string; price: number; category: string } | null
 }
@@ -18,13 +16,28 @@ function formatDate(d: string) {
   return new Intl.DateTimeFormat('pt-AO', { dateStyle: 'long', timeStyle: 'short' }).format(new Date(d))
 }
 
+const STATUS_OPTIONS = [
+  { value: 'new', label: '🔵 Novo' },
+  { value: 'in_progress', label: '🟡 Em Andamento' },
+  { value: 'replied', label: '🟣 Respondido' },
+  { value: 'closed', label: '🟢 Fechado' },
+]
+
+const STATUS_STYLES: Record<string, string> = {
+  new: 'bg-blue-50 text-blue-700 border-blue-100',
+  in_progress: 'bg-amber-50 text-amber-700 border-amber-100',
+  replied: 'bg-purple-50 text-purple-700 border-purple-100',
+  closed: 'bg-green-50 text-green-700 border-green-100',
+}
+
+const inputCls = 'w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#111111] transition-all'
+
 export default function LeadDetailPage() {
   const params = useParams()
   const [lead, setLead] = useState<Lead | null>(null)
   const [status, setStatus] = useState('')
   const [notes, setNotes] = useState('')
-  const [savingStatus, setSavingStatus] = useState(false)
-  const [savingNotes, setSavingNotes] = useState(false)
+  const [saving, setSaving] = useState(false)
   const { toast } = useToast()
 
   useEffect(() => {
@@ -35,106 +48,153 @@ export default function LeadDetailPage() {
     })
   }, [params.id])
 
-  const updateStatus = async () => {
-    setSavingStatus(true)
+  const save = async () => {
+    setSaving(true)
     await fetch(`/api/leads/${params.id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({ status, notes }),
     })
-    toast('Status atualizado!', 'success')
-    setSavingStatus(false)
+    toast('Guardado com sucesso!', 'success')
+    setSaving(false)
   }
 
-  const updateNotes = async () => {
-    setSavingNotes(true)
-    await fetch(`/api/leads/${params.id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ notes }),
-    })
-    toast('Notas salvas!', 'success')
-    setSavingNotes(false)
+  if (!lead) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <div className="w-6 h-6 border-2 border-[#111111] border-t-transparent rounded-full animate-spin" />
+      </div>
+    )
   }
-
-  if (!lead) return <div className="text-center py-12 text-gray-400">Carregando...</div>
 
   return (
-    <div className="space-y-5">
-      <Link href="/admin/leads" className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-800">
-        <ArrowLeft className="w-4 h-4" /> Voltar aos leads
-      </Link>
+    <div className="space-y-6">
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="lg:col-span-2 space-y-4">
-          <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
-            <h2 className="font-semibold text-gray-900 mb-4">Informações</h2>
-            <dl className="grid grid-cols-2 gap-y-3 text-sm">
-              <dt className="text-gray-500">Nome</dt><dd className="font-medium">{lead.name}</dd>
-              <dt className="text-gray-500">Email</dt><dd>{lead.email}</dd>
-              <dt className="text-gray-500">Telefone</dt><dd>{lead.phone || '—'}</dd>
-              <dt className="text-gray-500">Tipo</dt>
-              <dd>
-                <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${lead.type === 'order' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'}`}>
-                  {lead.type === 'order' ? 'Pedido' : 'Contato'}
-                </span>
-              </dd>
-              <dt className="text-gray-500">Data</dt><dd>{formatDate(lead.createdAt)}</dd>
-            </dl>
+      {/* Back + title */}
+      <div className="flex items-center justify-between">
+        <Link href="/admin/leads"
+          className="inline-flex items-center gap-2 text-sm font-bold text-gray-400 hover:text-[#111111] transition-colors">
+          <ArrowLeft className="w-4 h-4" /> Voltar
+        </Link>
+        <span className={`text-xs font-bold px-3 py-1.5 rounded-full border ${STATUS_STYLES[lead.status] || 'bg-gray-50 text-gray-600 border-gray-100'}`}>
+          {STATUS_OPTIONS.find(s => s.value === lead.status)?.label || lead.status}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+        {/* Left — main info */}
+        <div className="lg:col-span-2 space-y-5">
+
+          {/* Customer card */}
+          <div className="bg-white rounded-2xl p-6 border border-gray-100">
+            <h2 className="font-black text-[#111111] text-sm uppercase tracking-wider mb-5 border-b border-gray-50 pb-3">
+              Informações do Cliente
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {[
+                { icon: User, label: 'Nome', value: lead.name },
+                { icon: Mail, label: 'Email', value: lead.email },
+                { icon: Phone, label: 'Telefone', value: lead.phone || '—' },
+                { icon: Calendar, label: 'Data', value: formatDate(lead.createdAt) },
+              ].map(({ icon: Icon, label, value }) => (
+                <div key={label} className="flex items-start gap-3 p-3 bg-[#F8F8F6] rounded-xl">
+                  <div className="w-8 h-8 rounded-lg bg-[#F5F0E8] flex items-center justify-center shrink-0">
+                    <Icon className="w-4 h-4 text-[#C9A96E]" />
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{label}</p>
+                    <p className="text-sm font-semibold text-[#111111] mt-0.5 break-all">{value}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
 
-          <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
-            <h2 className="font-semibold text-gray-900 mb-3">Mensagem</h2>
-            <div className="bg-gray-50 rounded-lg p-4 text-sm text-gray-700 leading-relaxed max-h-40 overflow-y-auto">
+          {/* Message card */}
+          <div className="bg-white rounded-2xl p-6 border border-gray-100">
+            <h2 className="font-black text-[#111111] text-sm uppercase tracking-wider mb-4 border-b border-gray-50 pb-3 flex items-center gap-2">
+              <MessageCircle className="w-4 h-4 text-[#C9A96E]" />
+              {lead.type === 'order' ? 'Detalhe do Pedido' : 'Mensagem'}
+            </h2>
+            <div className="bg-[#F8F8F6] rounded-xl p-4 text-sm text-gray-700 leading-relaxed whitespace-pre-line max-h-64 overflow-y-auto">
               {lead.message}
             </div>
           </div>
 
+          {/* Product if order */}
           {lead.type === 'order' && lead.product && (
-            <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
-              <h2 className="font-semibold text-gray-900 mb-4">Produto Solicitado</h2>
+            <div className="bg-white rounded-2xl p-6 border border-gray-100">
+              <h2 className="font-black text-[#111111] text-sm uppercase tracking-wider mb-4 border-b border-gray-50 pb-3 flex items-center gap-2">
+                <Package className="w-4 h-4 text-[#C9A96E]" /> Produto Solicitado
+              </h2>
               <div className="flex items-center gap-4">
-                <img src={lead.product.mainImage} alt={lead.product.name} className="w-16 h-16 rounded-lg object-cover" />
+                <img src={lead.product.mainImage} alt={lead.product.name}
+                  className="w-20 h-20 rounded-2xl object-cover bg-[#F5F0E8] shrink-0" />
                 <div className="flex-1">
-                  <div className="font-medium text-gray-900">{lead.product.name}</div>
-                  <div className="text-[#FF6B35] font-bold">{lead.product.price.toLocaleString('pt-AO')} Kz</div>
-                  <Badge value={lead.product.category} />
+                  <p className="text-[10px] font-bold text-[#C9A96E] uppercase tracking-wider mb-0.5">{lead.product.category}</p>
+                  <p className="font-black text-[#111111] text-sm">{lead.product.name}</p>
+                  <p className="font-black text-[#FF6B35] mt-1">{lead.product.price.toLocaleString('pt-AO')} Kz</p>
                 </div>
                 <Link href={`/products/${lead.product.slug}`} target="_blank"
-                  className="text-xs text-[#FF6B35] hover:underline">Ver na loja</Link>
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-gray-400 hover:text-[#FF6B35] transition-colors border border-gray-200 px-3 py-1.5 rounded-xl hover:border-[#FF6B35]">
+                  Ver <ExternalLink className="w-3 h-3" />
+                </Link>
               </div>
             </div>
           )}
         </div>
 
-        <div className="space-y-4">
-          <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-100">
-            <h3 className="font-semibold text-gray-900 mb-3">Status Atual</h3>
-            <Badge type="status" value={lead.status} className="mb-3 text-sm px-3 py-1" />
-            <select value={status} onChange={e => setStatus(e.target.value)}
-              className="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#FF6B35] mb-3">
-              <option value="new">Novo</option>
-              <option value="in_progress">Em andamento</option>
-              <option value="replied">Respondido</option>
-              <option value="closed">Fechado</option>
+        {/* Right — actions */}
+        <div className="space-y-5">
+
+          {/* Status */}
+          <div className="bg-white rounded-2xl p-5 border border-gray-100">
+            <h3 className="font-black text-[#111111] text-sm uppercase tracking-wider mb-4 border-b border-gray-50 pb-3">
+              Estado do Lead
+            </h3>
+            <select value={status} onChange={e => setStatus(e.target.value)} className={inputCls}>
+              {STATUS_OPTIONS.map(s => (
+                <option key={s.value} value={s.value}>{s.label}</option>
+              ))}
             </select>
-            <Button onClick={updateStatus} loading={savingStatus} size="sm" className="w-full">Atualizar Status</Button>
           </div>
 
-          <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-100">
-            <h3 className="font-semibold text-gray-900 mb-3">Notas Internas</h3>
-            <textarea rows={4} value={notes} onChange={e => setNotes(e.target.value)}
-              placeholder="Adicione notas internas..."
-              className="w-full border border-gray-200 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#FF6B35] resize-none mb-3" />
-            <Button onClick={updateNotes} loading={savingNotes} size="sm" variant="secondary" className="w-full">Salvar Notas</Button>
+          {/* Notes */}
+          <div className="bg-white rounded-2xl p-5 border border-gray-100">
+            <h3 className="font-black text-[#111111] text-sm uppercase tracking-wider mb-4 border-b border-gray-50 pb-3">
+              Notas Internas
+            </h3>
+            <textarea rows={5} value={notes} onChange={e => setNotes(e.target.value)}
+              placeholder="Adicione notas internas sobre este lead..."
+              className={`${inputCls} resize-none mb-3`} />
           </div>
 
-          <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-100">
-            <h3 className="font-semibold text-gray-900 mb-3">Ações Rápidas</h3>
-            <a href={`mailto:${lead.email}?subject=Re: ${lead.subject || 'Contato RICO'}`}
-              className="flex items-center gap-2 w-full px-4 py-2.5 bg-[#1A1A2E] text-white text-sm font-medium rounded-lg hover:bg-[#16213E] transition-colors">
-              <Mail className="w-4 h-4" /> Responder por Email
+          {/* Save btn */}
+          <button onClick={save} disabled={saving}
+            className="w-full flex items-center justify-center gap-2 bg-[#111111] text-white py-3.5 rounded-xl font-black text-sm hover:bg-[#FF6B35] transition-colors disabled:opacity-50">
+            {saving
+              ? <><span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> A guardar...</>
+              : <><Save className="w-4 h-4" /> Guardar Alterações</>
+            }
+          </button>
+
+          {/* Quick actions */}
+          <div className="bg-white rounded-2xl p-5 border border-gray-100 space-y-2">
+            <h3 className="font-black text-[#111111] text-sm uppercase tracking-wider mb-3 border-b border-gray-50 pb-3">
+              Acções Rápidas
+            </h3>
+            <a href={`mailto:${lead.email}`}
+              className="flex items-center gap-3 px-4 py-2.5 rounded-xl border border-gray-200 text-sm font-bold text-[#111111] hover:border-[#111111] hover:bg-[#F8F8F6] transition-all">
+              <Mail className="w-4 h-4 text-[#C9A96E]" /> Responder por Email
             </a>
+            {lead.phone && (
+              <a href={`https://wa.me/${lead.phone.replace(/\D/g, '')}?text=${encodeURIComponent(`Olá ${lead.name}, é da RICO Store. O seu pedido...`)}`}
+                target="_blank"
+                className="flex items-center gap-3 px-4 py-2.5 rounded-xl border border-gray-200 text-sm font-bold text-[#111111] hover:border-[#25D366] hover:text-[#25D366] hover:bg-green-50 transition-all">
+                <MessageCircle className="w-4 h-4" /> Contactar via WhatsApp
+              </a>
+            )}
           </div>
         </div>
       </div>
